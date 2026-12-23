@@ -7040,49 +7040,62 @@ Item *Item_func_member_of::deep_copy(THD *thd) const
 }
 
 
+/*
+  Point the hidden helper items at the current args[], after the optimizer
+  has replaced some of them.
+*/
+void Item_func_member_of::relink_helpers()
+{
+  if (!json_contains_item)
+    return;                                     // Not fixed yet
+  json_quote_item->arguments()[0]= args[0];
+  if (container_conv)
+    container_conv->arguments()[0]= args[1];
+  else
+    json_contains_item->arguments()[0]= args[1];
+}
+
+
 Item *Item_func_member_of::transform(THD *thd, Item_transformer transformer, uchar *arg)
 {
   DBUG_ASSERT(!thd->stmt_arena->is_stmt_prepare());
   Item *res= Item_bool_func::transform(thd, transformer, arg);
-  if (res && res == this)
-  {
-    if (json_quote_item && json_quote_item->type() == Item::FUNC_ITEM)
-      static_cast<Item_func*>(json_quote_item)->arguments()[0]= args[0];
-    if (json_contains_item && json_contains_item->type() == Item::FUNC_ITEM)
-    {
-      if (container_conv)
-        container_conv->arguments()[0]= args[1];
-      else
-        static_cast<Item_func*>(json_contains_item)->arguments()[0]= args[1];
-      static_cast<Item_func*>(json_contains_item)->arguments()[1]= json_quote_item;
-    }
-  }
+  if (res == this)
+    relink_helpers();
   return res;
 }
 
+
+Item *Item_func_member_of::propagate_equal_fields(THD *thd, const Context &ctx,
+                                                  COND_EQUAL *cond)
+{
+  Item *res= Item_func::propagate_equal_fields(thd, ctx, cond);
+  relink_helpers();
+  return res;
+}
 
 
 void Item_func_member_of::update_used_tables()
 {
   Item_func_opt_neg::update_used_tables();
-  if (json_quote_item)
+  if (!json_contains_item)
+    return;                                     // Not fixed yet
+  relink_helpers();
+  /*
+    args[] are up to date now, so only join them.  update_used_tables() of
+    the helpers would update args[] again, and the time would grow
+    exponentially with the nesting of MEMBER OF.
+  */
+  json_quote_item->used_tables_and_const_cache_init();
+  json_quote_item->used_tables_and_const_cache_join(args[0]);
+  if (container_conv)
   {
-    if (json_quote_item->type() == Item::FUNC_ITEM)
-      static_cast<Item_func*>(json_quote_item)->arguments()[0]= args[0];
-    json_quote_item->update_used_tables();
+    container_conv->used_tables_and_const_cache_init();
+    container_conv->used_tables_and_const_cache_join(args[1]);
   }
-  if (json_contains_item)
-  {
-    if (json_contains_item->type() == Item::FUNC_ITEM)
-    {
-      if (container_conv)
-        container_conv->arguments()[0]= args[1];
-      else
-        static_cast<Item_func*>(json_contains_item)->arguments()[0]= args[1];
-      static_cast<Item_func*>(json_contains_item)->arguments()[1]= json_quote_item;
-    }
-    json_contains_item->update_used_tables();
-  }
+  json_contains_item->used_tables_and_const_cache_init();
+  json_contains_item->used_tables_and_const_cache_join(args[1]);
+  json_contains_item->used_tables_and_const_cache_join(json_quote_item);
 }
 
 

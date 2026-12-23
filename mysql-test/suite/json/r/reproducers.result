@@ -353,3 +353,21 @@ t1	CREATE TABLE `t1` (
   `c` int(11) GENERATED ALWAYS AS (`b` in (1,2)) VIRTUAL
 ) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci
 DROP TABLE t1;
+#
+# MDEV-43492 Nested MEMBER OF takes exponential time to optimize (about
+# 3x per level), the query cannot be killed
+#
+CREATE TABLE t1 (a INT);
+INSERT INTO t1 VALUES (1),(2);
+SET @t0= SYSDATE(6);
+# 20 levels of nesting
+m
+1
+a
+1
+a
+1
+SELECT TIMESTAMPDIFF(SECOND, @t0, SYSDATE(6)) > 30 AS slow;
+slow
+0
+DROP TABLE t1;

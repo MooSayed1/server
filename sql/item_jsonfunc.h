@@ -1185,6 +1185,7 @@ class Item_func_member_of : public Item_func_opt_neg
   Item_func_json_contains *json_contains_item;
   Item_func *container_conv;    /* args[1] converted to utf8mb4, or NULL */
   bool create_helpers(THD *thd);
+  void relink_helpers();
 public:
   Item_func_member_of(THD *thd, Item *a, Item *b):
     Item_func_opt_neg(thd, a, b), json_quote_item(NULL), json_contains_item(NULL),
@@ -1210,12 +1211,8 @@ public:
   Item *deep_copy(THD *thd) const override;
 
   Item *transform(THD *thd, Item_transformer transformer, uchar *arg) override;
-  Item *propagate_equal_fields(THD *thd, const Context &ctx, COND_EQUAL *cond) override
-  {
-    if (json_contains_item)
-      json_contains_item->propagate_equal_fields(thd, ctx, cond);
-    return Item_func::propagate_equal_fields(thd, ctx, cond);
-  }
+  Item *propagate_equal_fields(THD *thd, const Context &ctx,
+                               COND_EQUAL *cond) override;
   void update_used_tables() override;
 };
 

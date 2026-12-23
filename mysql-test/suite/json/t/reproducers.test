@@ -223,3 +223,22 @@ CREATE TABLE t1 (a INT, b INT, j JSON, v INT AS (a MEMBER OF (j)), c INT AS (a I
 ALTER TABLE t1 CHANGE a b INT, CHANGE b c2 INT;
 SHOW CREATE TABLE t1;
 DROP TABLE t1;
+
+--echo #
+--echo # MDEV-43492 Nested MEMBER OF takes exponential time to optimize (about
+--echo # 3x per level), the query cannot be killed
+--echo #
+CREATE TABLE t1 (a INT);
+INSERT INTO t1 VALUES (1),(2);
+let $depth= 20;
+let $const= `SELECT CONCAT(REPEAT('(', $depth), '1 MEMBER OF (''[1]'')', REPEAT(') MEMBER OF (''[true]'')', $depth))`;
+let $cond= `SELECT CONCAT(REPEAT('(', $depth), 'a MEMBER OF (''[1]'')', REPEAT(') MEMBER OF (''[true]'')', $depth))`;
+SET @t0= SYSDATE(6);
+--echo # 20 levels of nesting
+--disable_query_log
+eval SELECT $const AS m;
+eval SELECT a FROM t1 WHERE a = 1 AND $cond;
+eval SELECT a FROM (SELECT a FROM t1 GROUP BY a) d WHERE $cond;
+--enable_query_log
+SELECT TIMESTAMPDIFF(SECOND, @t0, SYSDATE(6)) > 30 AS slow;
+DROP TABLE t1;
