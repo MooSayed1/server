@@ -7027,10 +7027,8 @@ bool Item_func_member_of::create_helpers(THD *thd)
 
 /*
   The copy gets its own helper items, built from its own copied arguments,
-  like Item_func_in::deep_copy() does for its comparators.  With shared
-  helpers, walk() on the copy reached the original's arguments: condition
-  pushdown into a derived table cleans up the pushed copy, and that also
-  cleaned up the original select-list columns.
+  like Item_func_in::deep_copy() does for its comparators.  Shared helpers
+  would evaluate the original's arguments instead of the copied ones.
 */
 Item *Item_func_member_of::deep_copy(THD *thd) const
 {
@@ -7041,25 +7039,6 @@ Item *Item_func_member_of::deep_copy(THD *thd) const
   return copy;
 }
 
-
-bool Item_func_member_of::walk(Item_processor processor, void *arg, item_walk_flags flags)
-{
-  /*
-    Item 9: Explicitly walk json_contains_item (and transitively json_quote_item
-    which lives inside it) because these internal helper items are NOT in the
-    args[] array that Item_func_or_sum::walk() iterates via walk_args().
-    Item_func_member_of::args[] contains only {args[0]=candidate, args[1]=container};
-    the helper items are hidden children that would be completely skipped without
-    this explicit call.  Removing it causes processors such as used_tables and
-    equal-field propagation to miss those items.
-
-    Call through Item_func_opt_neg (immediate parent) instead of Item_bool_func
-    for the same reason as fix_length_and_dec and transform.
-  */
-  if (json_contains_item && json_contains_item->walk(processor, arg, flags))
-    return true;
-  return Item_func_opt_neg::walk(processor, arg, flags);
-}
 
 Item *Item_func_member_of::transform(THD *thd, Item_transformer transformer, uchar *arg)
 {

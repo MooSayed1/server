@@ -1171,10 +1171,13 @@ public:
   delegates the actual containment test to json_contains_item. If args[0]
   is JSON-typed, we bypass the JSON_QUOTE wrapping (is_json_type passthrough).
 
-  walk / transform / propagate_equal_fields / update_used_tables are overridden
-  to expose and synchronize the hidden child items with the optimizer. Those
-  two helper items live outside the normal args[] array that Item_func_opt_neg
-  would walk automatically.
+  transform / propagate_equal_fields / update_used_tables are overridden to
+  keep the arguments of the hidden helper items in sync with args[].
+
+  walk() must not visit the helpers: they share their arguments with args[],
+  so each argument would be processed twice, and a processor could clean up a
+  helper that is not fixed again. fix_length_and_dec() creates new helpers
+  each time this item is fixed.
 */
 class Item_func_member_of : public Item_func_opt_neg
 {
@@ -1206,7 +1209,6 @@ public:
   }
   Item *deep_copy(THD *thd) const override;
 
-  bool walk(Item_processor processor, void *arg, item_walk_flags flags) override;
   Item *transform(THD *thd, Item_transformer transformer, uchar *arg) override;
   Item *propagate_equal_fields(THD *thd, const Context &ctx, COND_EQUAL *cond) override
   {

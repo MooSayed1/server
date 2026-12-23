@@ -189,3 +189,37 @@ CREATE TABLE t1 (id INT PRIMARY KEY, a INT, j VARCHAR(40),
 INSERT INTO t1 (id, a, j) VALUES (1,1,'[1]'),(2,2,'[1]'),(3,3,'[3]');
 SELECT id FROM t1 WHERE id % 3 = 0;
 DROP TABLE t1;
+
+--echo #
+--echo # MDEV-43542 Assertion `fixed()' failed in Item_func_conv_charset::val_str
+--echo # when a constant MEMBER OF is combined with a column in a pushed-down
+--echo # derived condition
+--echo #
+SET @old_character_set_connection= @@character_set_connection;
+SET character_set_connection= latin1;
+CREATE TABLE t1 (a INT);
+INSERT INTO t1 VALUES (1),(2);
+SELECT * FROM (SELECT a, 'b1' MEMBER OF ('[]') AND a AS m FROM t1 GROUP BY a) dt WHERE dt.m IS NULL;
+SELECT * FROM (SELECT a, 3 MEMBER OF ('[]') = a AS m FROM t1 GROUP BY a) dt WHERE dt.m;
+SELECT * FROM (SELECT a, 3 MEMBER OF ('[3]') = a AS m FROM t1 GROUP BY a) dt WHERE dt.m;
+SELECT a FROM t1 GROUP BY a HAVING 'b1' MEMBER OF ('["b1"]') AND a = 2;
+DROP TABLE t1;
+SET character_set_connection= @old_character_set_connection;
+
+--echo #
+--echo # MDEV-43493 ALTER TABLE RENAME COLUMN / CHANGE renames columns inside
+--echo # MEMBER OF twice: generated columns and CHECK use the wrong column
+--echo #
+CREATE TABLE t1 (a INT, b INT, j JSON,
+  v INT AS (a MEMBER OF (j)),
+  c INT AS (JSON_CONTAINS(j, JSON_QUOTE(a))),
+  CHECK (a MEMBER OF (j)));
+INSERT INTO t1 (a, b, j) VALUES (1, 2, '[1]');
+ALTER TABLE t1 RENAME COLUMN a TO b, RENAME COLUMN b TO a;
+SELECT b, a, v, c FROM t1;
+SHOW CREATE TABLE t1;
+DROP TABLE t1;
+CREATE TABLE t1 (a INT, b INT, j JSON, v INT AS (a MEMBER OF (j)), c INT AS (a IN (1,2)));
+ALTER TABLE t1 CHANGE a b INT, CHANGE b c2 INT;
+SHOW CREATE TABLE t1;
+DROP TABLE t1;
