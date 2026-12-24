@@ -1720,6 +1720,11 @@ static int find_key_in_object(json_engine_t *j, json_string_t *key)
 bool Item_func_json_contains::json_array_eq(json_engine_t *a, json_engine_t *b)
 {
   json_engine_t loc_a= *a, loc_b= *b;
+
+  /* Recursive for nested arrays, through json_value_eq() */
+  if (check_stack_overrun(current_thd, STACK_MIN_SIZE, NULL))
+    return false;                               // The error is already set
+
   while (json_scan_next(&loc_a) == 0 && json_scan_next(&loc_b) == 0)
   {
     if (loc_a.state == JST_ARRAY_END && loc_b.state == JST_ARRAY_END)
